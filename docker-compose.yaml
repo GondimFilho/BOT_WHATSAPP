@@ -1,0 +1,108 @@
+services:
+  # ----------------------------------------------------------------
+  # SERVIÇO 1: Evolution API (A Aplicação)
+  # ----------------------------------------------------------------
+  evolution-api:
+    container_name: evolution_api
+    image: evoapicloud/evolution-api:v2.3.7
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - evolution_instances:/evolution/instances
+      - evolution_store:/evolution/store
+    environment:
+      # --- Configurações Gerais ---
+      - SERVER_URL=http://72.62.139.219:8080
+      - AUTHENTICATION_API_KEY=Cogitoergosun1@#
+      - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=true
+      
+      # --- Configurações de Versão do WhatsApp ---
+      - CONFIG_SESSION_PHONE_VERSION=2.3000.1031606504
+      - WEB_VERSION=2.3000.1031606504
+      
+      # --- Configuração do PostgreSQL (FIXA) ---
+      - DATABASE_ENABLED=true
+      - DATABASE_PROVIDER=postgresql
+      - DATABASE_CONNECTION_URI=postgresql://evolution:senha_forte_pg@postgres:5432/evolution?schema=public
+      - DATABASE_SAVE_DATA_INSTANCE=true
+      - DATABASE_SAVE_DATA_NEW_MESSAGE=true
+      - DATABASE_SAVE_MESSAGE_UPDATE=true
+      - DATABASE_SAVE_DATA_CONTACTS=true
+      - DATABASE_SAVE_DATA_CHATS=true
+
+      # --- Configuração do Redis (FIXA) ---
+      - CACHE_REDIS_ENABLED=true
+      - CACHE_REDIS_URI=redis://redis:6379/0
+      - CACHE_REDIS_PREFIX_KEY=evolution
+
+      # --- Configuração do Webhook ---
+      - WEBHOOK_GLOBAL_URL=http://bot_api:8000/webhook
+      - WEBHOOK_GLOBAL_ENABLED=true
+      - WEBHOOK_EVENTS_MESSAGES_UPSERT=true
+
+      # --- Comportamento ---
+      - DEL_INSTANCE=false
+      - RABBITMQ_ENABLED=false
+
+  # ----------------------------------------------------------------
+  # SERVIÇO 2: PostgreSQL (Banco de Dados)
+  # ----------------------------------------------------------------
+  postgres:
+    container_name: evolution_postgres
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      - POSTGRES_DB=evolution
+      - POSTGRES_USER=evolution
+      - POSTGRES_PASSWORD=senha_forte_pg
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  # ----------------------------------------------------------------
+  # SERVIÇO 3: Redis (Cache)
+  # ----------------------------------------------------------------
+  redis:
+    container_name: evolution_redis
+    image: redis:alpine
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+
+  # ----------------------------------------------------------------
+  # SERVIÇO 4: Bot Agno Python (Seu Agente)
+  # ----------------------------------------------------------------
+  bot_api:
+    container_name: bot_agno_python
+    build: .
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - evolution-api
+      - redis
+    # Importante: Carrega o arquivo .env
+    env_file:
+      - .env
+    # Importante: Passa as variáveis explicitamente para o container
+    environment:
+      - SERVER_URL=http://evolution-api:8080
+      - EVOLUTION_API_KEY=${EVOLUTION_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+
+# ----------------------------------------------------------------
+# VOLUMES (AQUI ESTAVA O ERRO)
+# ----------------------------------------------------------------
+volumes:
+  evolution_instances:
+  evolution_store:
+  postgres_data:
+  redis_data:
